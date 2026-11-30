@@ -51,7 +51,8 @@ function feed(){const t=today();if(wkend())return [];
   const pr=(D.promises||[]).filter(p=>p.status!=='Сделано'&&p.due&&p.due<=t).map(p=>{const me=!/мне|жду/i.test(p.direction||'');return {kind:'prom',id:p.id,t:(p.person?p.person+': ':'')+p.what,sub:(me?'я обещал':'мне обещали')+(p.due<t?' · просрочено':' · сегодня'),od:0,c:me?'ac':'l',it:p}});
   return tasks.concat(pr)}
 function suggestTop3(){const t=today(),out=[],seen=new Set();const add=x=>{if(x&&!seen.has(x.ref)&&out.length<3){seen.add(x.ref);out.push(x)}};
-  if(wkend())return wkTop3();
+  (dayRec(t).top3||[]).filter(x=>!x.extra).forEach(add); // заранее запланированное (план с вечера, задачи запуска) — первым
+  if(wkend()){wkTop3().forEach(add);return out}
   myOpen().filter(x=>x.dl&&x.dl<t).sort((a,b)=>a.dl<b.dl?-1:1).slice(0,1).forEach(x=>add({kind:'task',ref:x.id,t:x.id+' '+x.title,why:'просрочено'}));
   const p1=new Set((D.epics||[]).filter(e=>e.priority==='P1'&&e.status!=='Закрыт').map(e=>e.id));
   myOpen().filter(x=>p1.has(x.epic_id)).sort((a,b)=>(a.dl||'9')<(b.dl||'9')?-1:1).slice(0,2).forEach(x=>add({kind:'task',ref:x.id,t:x.id+' '+x.title,why:x.epic_id+' · P1'}));
