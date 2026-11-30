@@ -73,7 +73,7 @@ function xpByDay(){const m={},a=(d,v)=>{if(d)m[d]=(m[d]||0)+v};
   (D.days||[]).filter(d=>d.closed).forEach(d=>a(d.day,30));(D.focus||[]).forEach(f=>a(f.day,Math.round(f.minutes/25*10)));
   (D.hmarks||[]).forEach(h=>a(h.day,5));(D.ideas||[]).filter(i=>ist(i)==='Вышел').forEach(i=>a(dayOf(i.updated_at),20));
   (D.meetings||[]).filter(x=>x.summary).forEach(x=>a(x.day,15));
-  (D.days||[]).forEach(d=>(d.top3||[]).filter(x=>x.extra&&top3Done(x)).forEach(()=>a(d.day,25)));return m}
+  (D.days||[]).forEach(d=>(d.top3||[]).forEach(x=>{if(x.kind==='text'&&x.done)a(d.day,25);if(x.extra&&top3Done(x))a(d.day,25)}));return m}
 function hero(){const m=xpByDay(),xp=Object.values(m).reduce((a,b)=>a+b,0),lvl=Math.floor(xp/250)+1,spent=(D.shop||[]).filter(s=>s.bought).reduce((a,s)=>a+(+s.price||0),0);return {xp,lvl,name:LVN[Math.min(lvl-1,9)],next:LVN[Math.min(lvl,9)],in:xp%250,coins:xp-spent,m}}
 function streak(){const m=xpByDay(),dd=dayRec;let n=0,d=today();if(!(m[d]>0)&&!dd(d).closed)d=addDays(d,-1);while((m[d]>0)||dd(d).closed||dd(d).freeze_used){n++;d=addDays(d,-1);if(n>400)break}return n}
 function weekStats(off){const t=today(),wd=(new Date().getDay()+6)%7,mon=addDays(t,-wd-7*off),m=xpByDay();let xp=0,closed=0,focus=0,vids=0;
