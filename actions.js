@@ -51,8 +51,8 @@ case 'quest':{const q=quests()[+d.i];if(q.act==='meet'){S.mid=q.id;S.mtab='befor
 case 'planDel':S.plan.splice(+d.i,1);render();break;
 case 'planAdd':{const x=prompt('Что ещё главное сегодня?');if(x)S.plan.push({kind:'text',ref:'t'+Date.now(),t:x.trim(),why:'своё'});render();break}
 case 'planGo':await guard(()=>upsertDay(t,{top3:S.plan||[],planned:true}),'Погнали! 💪');S.plan=null;render();break;
-case 'topDone':{const dr=dayRec(t),x=dr.top3[+d.i];if(x.kind==='task')return act('taskDone',{dataset:{id:x.ref}});if(x.kind==='prom')return act('promDone',{dataset:{id:x.ref}});if(x.kind==='idea'){S.iid=x.ref;await loadHooks().catch(()=>{});return go('idea')}x.done=!x.done;await guard(()=>upsertDay(t,{top3:dr.top3}));if(x.done)celebrate();render();break}
-case 'topOpen':{const x=dayRec(t).top3[+d.i];if(x.kind==='task')openSheet({type:'task',id:x.ref});else if(x.kind==='idea'){S.iid=x.ref;await loadHooks().catch(()=>{});go('idea')}else if(x.kind==='prom')openSheet({type:'prom',id:x.ref});else focusStart(x.t,x.ref);break}
+case 'topDone':{const dr=dayRec(t),x=dr.top3[+d.i];if(x.kind==='task')return act('taskDone',{dataset:{id:x.ref}});if(x.kind==='prom')return act('promDone',{dataset:{id:x.ref}});if(x.kind==='quest')return act('qDone',{dataset:{id:x.ref}});if(x.kind==='idea'){S.iid=x.ref;await loadHooks().catch(()=>{});return go('idea')}x.done=!x.done;await guard(()=>upsertDay(t,{top3:dr.top3}));if(x.done)celebrate();render();break}
+case 'topOpen':{const x=dayRec(t).top3[+d.i];if(x.kind==='task')openSheet({type:'task',id:x.ref});else if(x.kind==='idea'){S.iid=x.ref;await loadHooks().catch(()=>{});go('idea')}else if(x.kind==='prom')openSheet({type:'prom',id:x.ref});else if(x.kind==='quest'){const q=(D.quests||[]).find(y=>y.id===x.ref);S.goals=({'Popularity блог':'blog','Бизнес ИИ':'biz'})[q&&q.sphere]||'life';go('goals')}else focusStart(x.t,x.ref);break}
 /* задачи (рабочая таблица) */
 case 'taskOpen':openSheet({type:'task',id:d.id});break;
 case 'tSt':{const u=val('tUpd'),n=$('#tNext')&&$('#tNext').value;S.sheet.st=d.v;renderSheet();if(u)$('#tUpd').value=u;if(n!=null&&$('#tNext'))$('#tNext').value=n;break}
