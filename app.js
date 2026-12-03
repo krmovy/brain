@@ -8,7 +8,7 @@ const ist=i=>IDEA_MAP[i.status]||i.status||'Идея';
 const CL_ST=['Найден','Написал','Ответил','Созвон','КП','Оплатил'];
 const LADDER=['Оффер одной фразой','Цена и 2 пакета','1 пример ИИ-видео','Список 20 компаний','Шаблон первого сообщения','Написать 5 компаниям','Написать ещё 5','Ответить откликнувшимся','Показать пример на созвоне','Отправить КП с ценой','Напомнить молчащим','Первая оплата'];
 const TASK_ST=['Бэклог','Дискавери','В работе','Блокер','Пауза','Готово'];
-const AG={work:'Стратег',meet:'Секретарь',blog:'Сценарист',edit:'Монтажёр',biz:'Продажник',life:'Мозг'};
+const AG={work:'Стратег',meet:'Секретарь',blog:'Сценарист',edit:'Монтажёр',biz:'Продажник',task:'Исполнитель',life:'Мозг'};
 const fname=s=>String(s||'').split(/[\s,+]/).filter(Boolean)[0]||'—';
 const isMine=t=>C.ME.test(t.owner||'');
 const openT=t=>!['Готово','Отменено'].includes(t.status);
@@ -26,7 +26,7 @@ async function loadAll(){
     ['metrics','metrics?select=*&order=day'],['clients','clients?select=*'],['hyp','hypotheses?select=*'],['quests','quests?select=*'],
     ['habits','habits?select=*&order=day.desc&limit=60'],['hdefs','habit_defs?select=*&active=eq.true&order=sort'],['hmarks',`habit_marks?select=*&day=gte.${d14}`],
     ['money',`money?select=*`],['days',`days?select=*&day=gte.${d60}&order=day`],['focus',`focus_log?select=*&day=gte.${d60}`],
-    ['queue','queue?select=*&order=created_at.desc&limit=30'],['quotes','quotes?select=*&order=day.desc.nullslast&limit=40'],['tlog',`task_log?select=*&created_at=gte.${d60}&order=created_at.desc&limit=500`],['shop','shop?select=*'],['ach','achievements?select=*'],['journal',`journal?select=*&day=gte.${d60}`]];
+    ['queue','queue?select=*&order=created_at.desc&limit=30'],['deliv','deliverables?select=*&order=updated_at.desc&limit=300'],['quotes','quotes?select=*&order=day.desc.nullslast&limit=40'],['tlog',`task_log?select=*&created_at=gte.${d60}&order=created_at.desc&limit=500`],['shop','shop?select=*'],['ach','achievements?select=*'],['journal',`journal?select=*&day=gte.${d60}`]];
   S.syncing=true;
   try{await token()}catch(e){S.syncing=false;render();return}
   const R=await Promise.allSettled(J.map(j=>sb('GET',j[1])));let bad=null;
@@ -333,6 +333,15 @@ function vMe(){const H=hero(),a=weekStats(0),b=weekStats(1),sk=streak(),frz=Math
   o+=lbl('Ачивки',`${(D.ach||[]).filter(a=>a.unlocked).length}/${(D.ach||[]).length}`)+`<div class="rw">${(D.ach||[]).map(x=>`<div class="${x.unlocked?'got':'off'}"><b>${x.unlocked?'🏅':'🔒'}</b><strong>${esc(x.title)}</strong>${esc(x.how||'')}</div>`).join('')}</div>`;
   o+=`<button class="btn g" data-act="settings" style="margin-top:14px">⚙️ Настройки</button>`;return o}
 
+/* ---------- результаты задачи и агент «Исполнитель» ---------- */
+const DST={'черновик':'','на ревью':'y','сдано':'g'};
+const resOf=id=>(D.deliv||[]).filter(r=>r.task_id===id);
+const exeOf=id=>(D.queue||[]).find(q=>q.agent===AG.task&&q.ref_table==='work_tasks'&&q.ref_id===id&&q.status!=='done');
+function vRes(x){const R=resOf(x.id),q=exeOf(x.id);if(!R.length&&!q&&!openT(x))return '';
+  const row=r=>{const u=safeUrl(r.url),tx=`<span class="t">${esc(r.title)}<small>${esc([r.kind,'v'+(r.version||1),r.recipient&&'кому: '+r.recipient].filter(Boolean).join(' · '))}</small></span><span class="rs ${DST[r.status]||''}">${esc(r.status||'черновик')}</span>`;
+    return u?`<a class="rr" href="${esc(u)}" target="_blank" rel="noopener">${tx}<i>↗</i></a>`:`<div class="rr">${tx}</div>`};
+  return `<div class="res" id="tRes"><small>РЕЗУЛЬТАТЫ${R.length?' · '+R.length:''}</small>${R.map(row).join('')||'<p class="sub">Пока пусто: тексты, таблицы, слайды по задаче появятся здесь</p>'}${q?`<p class="rq">🛠 ${q.status==='in_work'?'Исполнитель работает над задачей':'Запрос ждёт. Открой чат «Исполнитель» в проекте Мозг'}</p>`:openT(x)?`<button class="btn g" data-act="toExec" data-id="${esc(x.id)}">🛠 Отдать Исполнителю</button>`:''}</div>`}
+
 /* ---------- шторки ---------- */
 function openSheet(s){S.sheet=s;$('#sheetWrap').hidden=false;renderSheet()}
 function closeSheet(){S.sheet=null;$('#sheetWrap').hidden=true}
@@ -347,6 +356,7 @@ function renderSheet(){const s=S.sheet;if(!s)return;let h='<div class="grab"></d
     <label>Статус</label><div class="tseg">${MAIN.map(v=>`<button class="${cur===v?'on':''}" data-act="tSt" data-v="${v}">${v==='Готово'?'Готово ✓':v}</button>`).join('')}</div>
     ${more?`<div class="sts">${['Бэклог','Дискавери','Отменено'].map(v=>`<button class="${cur===v?'on':''}" data-act="tSt" data-v="${v}">${v}</button>`).join('')}</div>`:`<button class="lk" data-act="tMore" style="margin-top:6px;font-size:12px">ещё статусы</button>`}
     <button class="btn" data-act="tSave">Сохранить апдейт</button>
+    ${vRes(x)}
     <details class="tdet"><summary>Срок, ответственный, цель</summary>
     <label>Перенос DL · сейчас ${x.dl?toRu(x.dl):'—'} · переносов ${x.dl_moves||0}</label><div class="two"><input class="inp" type="date" id="tDl" value="${esc(x.dl||'')}"><input class="inp" id="tWhy" placeholder="Причина переноса"></div>
     <label>Ответственный</label><input class="inp" id="tOwner" value="${esc(x.owner||'')}">
