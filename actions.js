@@ -125,6 +125,8 @@ case 'huntOut':{const i=(D.ideas||[]).find(x=>x.id===d.id);if(!i||ist(i)==='Вы
 case 'bossOpen':openSheet({type:'boss'});break;
 case 'nicheOpen':openSheet({type:'niche',k:d.k});break;
 case 'setNiche':{const T=d.t==='reel'?'reels':'ideas',x=(D[T]||[]).find(y=>y.id===d.id);if(!x)return;x.niche=x.niche===d.n?null:d.n;if(S.sheet)renderSheet();render();await guard(()=>upd(T,x.id,{niche:x.niche}),x.niche?'Ниша: '+nName(x.niche):'Ниша снята');break}
+case 'igSet':{const v=prompt('Сколько сейчас подписчиков в Instagram @krmovy?');const k=+String(v||'').replace(/\D/g,'');if(!k)return;if(k<1000||k>100000){toast('Похоже на опечатку: '+k);return}
+  const r=(D.metrics||[]).find(x=>x.day===t&&(x.platform||'Instagram')==='Instagram');await guard(async()=>{if(r){r.followers=k;r.source='Вручную';await upd('metrics',r.id,{followers:k,source:'Вручную'})}else await ins('metrics',{day:t,followers:k,platform:'Instagram',source:'Вручную'})},'Записал: '+k.toLocaleString('ru'));if(S.sheet)renderSheet();render();break}
 case 'tgSet':{const v=prompt('Сколько сейчас подписчиков в Telegram-канале?');const k=+String(v||'').replace(/\D/g,'');if(!k)return;await guard(()=>ins('metrics',{day:t,followers:k,platform:'Telegram',source:'Вручную'}),'Записал');renderSheet();achCheck();break}
 case 'collab':{const a=(D.ach||[]).find(x=>x.id===d.id);if(!a||a.unlocked||!confirm('Отметить ачивку «Коллаб»?'))return;a.unlocked=true;a.unlocked_at=new Date().toISOString();celebrate(true);renderSheet();render();await guard(()=>upd('achievements',a.id,{unlocked:true,unlocked_at:a.unlocked_at}),'🏆 Коллаб · +50 XP');levelCheck();break}
 /* бизнес */
