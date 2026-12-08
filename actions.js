@@ -14,7 +14,7 @@ case 'close':closeSheet();break;
 case 'refresh':toast('Обновляю…');closeSheet();loadAll();break;
 case 'settings':openSheet({type:'settings'});break;
 case 'goals':S.goals=d.v;render();break;
-case 'goTo':S.goals=d.v;go('goals');break;
+case 'goTo':if(d.v==='blog'){go('blog');break}S.goals=d.v;go('goals');break;
 case 'nagLater':LS.set('nagSnooze',Date.now()+36e5);toast('Ок, напомню через час');render();break;
 case 'nagMeet':S.mid=d.id;S.mtab='after';go('meet');break;
 case 'nagTask':openSheet({type:'task',id:d.id});setTimeout(()=>{const x=$('#tUpd');if(x){x.focus();x.scrollIntoView({block:'center'})}},120);break;
@@ -115,6 +115,32 @@ case 'hookPick':{const i=(D.ideas||[]).find(x=>x.id===S.iid),h=d.code&&(S.hooks|
 case 'findScript':case 'findBank':{const f=(D.finds||[]).find(x=>x.id===d.id);await guard(async()=>{const r=await ins('ideas',{title:f.title||'Идея из находки',kind:'Идея',status:'Идея',source:'Ресерчер',hook:f.hook||null,notes:f.adapt||null,ref:safeUrl(f.link)||null,topic:f.topic||null});f.decision='В банк';await upd('finds',f.id,{decision:'В банк'});closeSheet();
   if(n==='findScript'){await toAgent('Сценарист','Сценарий по находке: '+(f.title||''),`Напиши сценарий рилса в стиле Ерназара по находке: ${f.title} (${f.link||''}). Почему залетело: ${f.why||'—'}. Как адаптировать: ${f.adapt||'—'}.\nФормат: первая строка «~N с · тема · CTA …», потом «АКТ 1 — Название (0–10 с)» и кадры «1. …», реплики в «ёлочках», в конце КАДРЫ:/ЦВЕТ:/ЗВУК:. Запиши в ideas (id = ${r.id}): core (мысль 1–2 строки), hook, script, status = 'Готов'.`,'ideas',r.id);S.iid=r.id;await loadHooks().catch(()=>{});go('idea')}else render()},n==='findScript'?'Идея создана, Сценарист пишет сценарий ✓':'В банке идей 💡');break}
 case 'findDrop':{const f=(D.finds||[]).find(x=>x.id===d.id);f.decision='Убрано';render();await guard(()=>upd('finds',f.id,{decision:'Убрано'}));break}
+/* блог: очередь, рубрики, админка */
+case 'rub':S.rub=d.v;render();break;
+case 'eff':S.eff=d.v;render();break;
+case 'ifull':S.ifull=!S.ifull;render();break;
+case 'bmode':S.bmode=d.v;render();break;
+case 'arch':S.arch=!S.arch;S.sel=new Set();render();break;
+case 'sel':{const s2=S.sel||(S.sel=new Set());s2.has(d.id)?s2.delete(d.id):s2.add(d.id);render();break}
+case 'selClr':S.sel=new Set();render();break;
+case 'fav':{const i=(D.ideas||[]).find(x=>x.id===d.id);if(!i)return;i.fav=!i.fav;i.prio=i.fav?Math.max(0,...queue().filter(x=>x.id!==i.id).map(x=>x.prio||0))+1:null;render();await guard(()=>upd('ideas',i.id,{fav:i.fav,prio:i.prio}),i.fav?'♥ В очереди №'+(queue().findIndex(x=>x.id===i.id)+1):'Убрано из очереди');break}
+case 'qMv':{const Q=queue(),k=Q.findIndex(x=>x.id===d.id),j=k+(+d.d);if(k<0||j<0||j>=Q.length)return;Q.forEach((x,n)=>x.prio=n+1);const a=Q[k],b=Q[j];[a.prio,b.prio]=[b.prio,a.prio];render();await guard(()=>Promise.all(Q.map(x=>upd('ideas',x.id,{prio:x.prio}))));break}
+case 'bulk':{const ids=[...(S.sel||[])];if(!ids.length)return;const L=(D.ideas||[]).filter(x=>ids.includes(x.id));let cols;
+  if(d.v==='fav'){let m=Math.max(0,...queue().map(x=>x.prio||0));for(const i of L){if(!i.fav){i.fav=true;i.prio=++m}}await guard(()=>Promise.all(L.map(i=>upd('ideas',i.id,{fav:true,prio:i.prio}))),'♥ В очереди: '+L.length)}
+  else if(d.v==='arch'){if(!confirm('Убрать в архив: '+L.length+'? Их можно вернуть.'))return;L.forEach(i=>{i.archived=true;i.fav=false;i.prio=null});await guard(()=>Promise.all(L.map(i=>upd('ideas',i.id,{archived:true,fav:false,prio:null}))),'В архиве: '+L.length)}
+  else{cols={[d.k]:d.v};L.forEach(i=>Object.assign(i,cols));closeSheet();await guard(()=>Promise.all(L.map(i=>upd('ideas',i.id,cols))),'Готово: '+L.length)}
+  S.sel=new Set();render();break}
+case 'bulkPick':openSheet({type:'pick',k:d.v,bulk:true});break;
+case 'rubPick':openSheet({type:'pick',k:'rubric',id:d.id});break;
+case 'effPick':openSheet({type:'pick',k:'effort',id:d.id});break;
+case 'pickSet':{const s2=S.sheet;if(!s2)return;if(s2.bulk){d.k=s2.k;return act('bulk',{dataset:{v:d.v,k:s2.k}})}const i=(D.ideas||[]).find(x=>x.id===s2.id);if(!i)return;i[s2.k]=d.v||null;closeSheet();render();await guard(()=>upd('ideas',i.id,{[s2.k]:i[s2.k]}),'Сохранено');break}
+case 'archOne':{const i=(D.ideas||[]).find(x=>x.id===d.id);if(!i||!confirm('Убрать «'+i.title+'» в архив? Можно вернуть в админке.'))return;i.archived=true;i.fav=false;i.prio=null;await guard(()=>upd('ideas',i.id,{archived:true,fav:false,prio:null}),'В архиве');go('blog');break}
+case 'unarch':{const i=(D.ideas||[]).find(x=>x.id===d.id);if(!i)return;i.archived=false;render();await guard(()=>upd('ideas',i.id,{archived:false}),'Вернул в банк');break}
+case 'ideaMv':{const i=(D.ideas||[]).find(x=>x.id===d.id);if(!i)return;const k=IDEA_FLOW.indexOf(ist(i)),n=IDEA_FLOW[Math.max(0,Math.min(IDEA_FLOW.length-1,k+(+d.d)))];if(n===ist(i))return;i.status=n;i.updated_at=new Date().toISOString();if(n==='Вышел'){i.published=t;celebrate(true)}render();await guard(()=>upd('ideas',i.id,n==='Вышел'?{status:n,published:t}:{status:n}),n);levelCheck();break}
+case 'shootDay':{const i=(D.ideas||[]).find(x=>x.id===d.id);if(!i)return;const v=prompt('День съёмки (дд.мм), пусто — убрать',i.shoot_day?i.shoot_day.slice(8,10)+'.'+i.shoot_day.slice(5,7):'');if(v===null)return;let day=null;const m=v.trim().match(/^(\d{1,2})[.\/](\d{1,2})$/);if(v.trim()){if(!m){toast('Формат: 12.12');return}const y=+t.slice(0,4),cand=`${y}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;day=cand<addDays(t,-60)?`${y+1}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`:cand}
+  i.shoot_day=day;render();await guard(()=>upd('ideas',i.id,{shoot_day:day}),day?'📅 Съёмка '+short(day):'Дата убрана');break}
+case 'howEdit':{const i=(D.ideas||[]).find(x=>x.id===S.iid);if(!i)return;const v=prompt('Как снять — где, что в кадре, сколько времени (строки через « / »)',(i.how||'').replace(/\n/g,' / '));if(v===null)return;i.how=v.split('/').map(x=>x.trim()).filter(Boolean).join('\n')||null;render();await guard(()=>upd('ideas',i.id,{how:i.how}),'Сохранено');break}
+case 'simMore':{const i=(D.ideas||[]).find(x=>x.id===S.iid);if(!i||S.simq===i.id)return;S.simq=i.id;await guard(()=>toAgent('Ресерчер','Похожие залёты: '+i.title,`Найди 2–3 залётных ролика (×10+ к медиане автора), похожих на идею «${i.title}»${i.hook?' (хук: '+i.hook+')':''}${i.ref?', референс '+i.ref:''}. Запиши в finds (decision 'Новая', topic как у идеи) и поставь их ссылки в notes идеи id = ${i.id} строкой «Похожие: …». Делай в понедельничный ресерч, в бюджете vidIQ.`,'ideas',i.id),'Ресерчер поищет в понедельник');break}
 /* блог-игра */
 case 'huntPick':S.pick=S.pick===d.id?null:d.id;render();break;
 case 'huntTake':{if(S.taking)return;const f=(D.finds||[]).find(x=>x.id===d.id);if(!f)return;S.taking=1;
@@ -181,7 +207,7 @@ document.addEventListener('click',e=>{const a=e.target.closest('[data-act]');if(
 document.addEventListener('focusout',e=>{if(['iScript','iHook','iTitle'].includes(e.target.id)&&S.view==='idea'){const i=(D.ideas||[]).find(x=>x.id===S.iid);saveIdea(i).catch(()=>{})}});
 document.addEventListener('keydown',e=>{if(S.shoot){if(e.key==='ArrowRight')act('shootN',{dataset:{d:'1'}});else if(e.key==='ArrowLeft')act('shootN',{dataset:{d:'-1'}});else if(e.key===' '){e.preventDefault();act('shootMark',{dataset:{}})}else if(e.key==='Escape')act('shootX',{dataset:{}});return}if(e.key==='Escape'){closeSheet()}
   const tp=/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.target.isContentEditable;
-  if(!tp&&S.auth&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&!S.sheet){const k=e.key.toLowerCase(),nv={'1':'today','2':'work','3':'goals','4':'me'}[k];if(nv){go(nv);return}if(k==='n'||k==='т'){e.preventDefault();act('add',e.target);return}if((k==='f'||k==='а')&&!S.focus){act('focus',{dataset:{}});return}}if(e.key==='Enter'&&e.target.id==='tmNew'){act('closeDay',e.target)}});
+  if(!tp&&S.auth&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&!S.sheet){const k=e.key.toLowerCase(),nv={'1':'today','2':'work','3':'blog','4':'me'}[k];if(nv){go(nv);return}if(k==='n'||k==='т'){e.preventDefault();act('add',e.target);return}if((k==='f'||k==='а')&&!S.focus){act('focus',{dataset:{}});return}}if(e.key==='Enter'&&e.target.id==='tmNew'){act('closeDay',e.target)}});
 
 /* старт */
 const T0=Date.now();function splashOff(ms){const el=$('#splash');if(!el||el.classList.contains('out'))return;setTimeout(()=>{el.classList.add('out');setTimeout(()=>el.remove(),400)},ms===0?0:Math.max(0,700-(Date.now()-T0)))}

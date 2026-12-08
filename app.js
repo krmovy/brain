@@ -56,7 +56,7 @@ function suggestTop3(){const t=today(),out=[],seen=new Set();const add=x=>{if(x&
   myOpen().filter(x=>x.dl&&x.dl<t).sort((a,b)=>a.dl<b.dl?-1:1).slice(0,1).forEach(x=>add({kind:'task',ref:x.id,t:x.id+' '+x.title,why:'просрочено'}));
   const p1=new Set((D.epics||[]).filter(e=>e.priority==='P1'&&e.status!=='Закрыт').map(e=>e.id));
   myOpen().filter(x=>p1.has(x.epic_id)).sort((a,b)=>(a.dl||'9')<(b.dl||'9')?-1:1).slice(0,2).forEach(x=>add({kind:'task',ref:x.id,t:x.id+' '+x.title,why:x.epic_id+' · P1'}));
-  const idea=(D.ideas||[]).find(i=>['Пишу','Готов','Снимаю','Сценарий'].includes(i.status));if(idea)add({kind:'idea',ref:idea.id,t:(ist(idea)==='Пишу'?'Дописать: ':'Снять: ')+idea.title,why:'блог'});
+  const idea=queue()[0]||(D.ideas||[]).find(i=>!i.archived&&['Пишу','Готов','Снимаю','Сценарий'].includes(i.status));if(idea)add({kind:'idea',ref:idea.id,t:(ist(idea)==='Пишу'?'Дописать: ':'Снять: ')+idea.title,why:'блог'});
   myOpen().filter(x=>x.dl).sort((a,b)=>a.dl<b.dl?-1:1).forEach(x=>add({kind:'task',ref:x.id,t:x.id+' '+x.title,why:'DL '+short(x.dl)}));
   return out}
 function top3Done(x){if(x.kind==='task'){const t=(D.tasks||[]).find(y=>y.id===x.ref);return t&&!openT(t)}if(x.kind==='idea'){const i=(D.ideas||[]).find(y=>y.id===x.ref);return i&&dayOf(i.updated_at)===today()&&IDEA_FLOW.indexOf(ist(i))>=3}if(x.kind==='prom'){const p=(D.promises||[]).find(y=>y.id===x.ref);return p&&p.status==='Сделано'}if(x.kind==='quest'){const q=(D.quests||[]).find(y=>y.id===x.ref);return !!q&&q.status==='Готово'}return !!x.done}
@@ -123,7 +123,7 @@ function welcomeBack(last){if(!last||Date.now()-last<3*36e5||wkend()||!D.tasks)r
 function bizStep(){if((D.clients||[]).some(c=>c.stage==='Оплатил'))return null;const st=Math.min(Math.max(0,...(D.habits||[]).map(h=>+h.step_biz||0)),11);return {i:st,t:LADDER[st]}}
 function wkTop3(){const out=[];
   const ids=(D.ideas||[]).filter(i=>['Снимаю','Готов','Сценарий','Пишу','Идея','Сырая'].includes(i.status)).sort((a,b)=>['Снимаю','Готов','Сценарий','Пишу','Идея','Сырая'].indexOf(a.status)-['Снимаю','Готов','Сценарий','Пишу','Идея','Сырая'].indexOf(b.status));
-  const i=ids[0];out.push(i?{kind:'idea',ref:i.id,t:(['Снимаю','Готов','Сценарий'].includes(i.status)?'Снять: ':'Дописать: ')+i.title,why:'блог'}:{kind:'text',ref:'blog'+today(),t:'Блог: выбрать идею из находок и написать хук',why:'блог'});
+  const i=queue()[0]||ids[0];out.push(i?{kind:'idea',ref:i.id,t:(['Снимаю','Готов','Сценарий'].includes(i.status)?'Снять: ':'Дописать: ')+i.title,why:'блог'}:{kind:'text',ref:'blog'+today(),t:'Блог: выбрать идею из находок и написать хук',why:'блог'});
   const b=bizStep();out.push(b?{kind:'text',ref:'biz'+b.i,t:'Бизнес: '+b.t,why:(b.i+1)+'/12'}:{kind:'text',ref:'biz'+today(),t:'Бизнес: один шаг по воронке клиентов',why:'бизнес'});
   const g=(D.quests||[]).find(q=>q.sphere==='Личная жизнь'&&['Босс','Эпик'].includes(q.kind)&&q.status!=='Готово');
   out.push(g?{kind:'text',ref:'life'+g.id,t:'Личное: '+g.title,why:'квартал'}:{kind:'text',ref:'life'+today(),t:'Личное: спорт / отдых без телефона',why:'отдых'});
@@ -285,13 +285,62 @@ function vNicheSheet(k){const n=NICHE.find(x=>x[0]===k),s=nicheStats(k);
 const nicheChips=(t,x)=>`<div class="chips">${NICHE.map(n=>`<button class="${x.niche===n[0]?'on':''}" data-act="setNiche" data-t="${t}" data-id="${x.id}" data-n="${n[0]}">${n[1]} ${n[2]}</button>`).join('')}</div>`;
 
 /* ---------- ЦЕЛИ ---------- */
-function vGoals(){if(desk())return `<div class="ttl">Цели</div><div class="gcols"><div><div class="lbl">🎬 Блог</div>${gBlog()}</div><div><div class="lbl">💸 Бизнес</div>${gBiz()}</div><div><div class="lbl">🌿 Личное</div>${gLife()}</div></div>`;
-  const g=S.goals||'blog';let o=`<div class="ttl">Цели</div>`+seg([['blog','🎬 Блог'],['biz','💸 Бизнес'],['life','🌿 Личное']],g,'goals');return o+({blog:gBlog,biz:gBiz,life:gLife}[g])()}
-function gBlog(){let o=vBoss();
-  o+=vQuestList(QSPH.blog,'Задачи блога');const tab=S.blogTab||'shoot';o+=seg([['shoot','К съёмке'],['hunt','Охота'],['map','Ниши'],['hits','Залёты']],tab==='finds'?'hunt':tab,'blogTab');if(tab==='hunt'||tab==='finds')o+=vHunt();if(tab==='map')o+=vMap();
-  if(tab==='shoot'){const L=(D.ideas||[]).filter(i=>ist(i)!=='Вышел').sort((a,b)=>IDEA_FLOW.indexOf(ist(b))-IDEA_FLOW.indexOf(ist(a)));
-    o+=`<button class="btn g" data-act="ideaNew" style="margin-top:12px">＋ Новая идея</button>`+L.slice(0,25).map(i=>{const s=ist(i),cl={Идея:'',Пишу:'s2',Готов:'s2',Снимаю:'s3',Снято:'s1',Монтаж:'s1'}[s];return `<button class="vd" data-act="idea" data-id="${i.id}"><div class="th">${{Идея:'💡',Пишу:'📝',Готов:'✅',Снимаю:'🎥',Снято:'🎞',Монтаж:'✂️'}[s]||'💡'}</div><div class="t"><b>${esc(i.title)}</b><small>${(()=>{const f=i.ref&&(D.finds||[]).find(x=>safeUrl(x.link)&&safeUrl(x.link)===safeUrl(i.ref)),d=(parseScript(i.script||'').meta.find(m=>/^~?\d+\s*(с|сек)/i.test(m)));return [d,f?'из находки ×'+Math.round(f.x_norm||0):esc(i.source||'своя')].filter(Boolean).join(' · ')})()}</small></div>${['Готов','Снимаю'].includes(s)?`<span class="pr1">🔥 снять</span>`:`<span class="st ${cl}">${s}</span>`}</button>`}).join('')||'<p class="empty">Идей нет</p>'}
-  if(tab==='hits'){const med=reelMed();o+=(D.reels||[]).slice(0,20).map(r=>{const x=med?r.views/med:0;return `<button class="vd" data-act="reelOpen" data-id="${r.id}"><div class="th">${x>=2?'🔥':'🎬'}</div><div class="t"><b>${esc(r.title||'Ролик')}</b><small>${fmtN(r.views||0)} просм.${r.saves?' · '+fmtN(r.saves)+' сохр.':''}${r.day?' · '+short(r.day):''}</small></div>${x>=2?`<span class="xx">×${x.toFixed(x<10?1:0)}</span>`:''}<i class="chev">›</i></button>`}).join('')}
+function vGoals(){if(desk())return back('me','Я')+`<div class="ttl">Бизнес и личное</div><div class="gcols g2c"><div><div class="lbl">💸 Бизнес</div>${gBiz()}</div><div><div class="lbl">🌿 Личное</div>${gLife()}</div></div>`;
+  const g=S.goals==='life'?'life':'biz';let o=back('me','Я')+`<div class="ttl">${g==='biz'?'Бизнес':'Личное'}</div>`+seg([['biz','💸 Бизнес'],['life','🌿 Личное']],g,'goals');return o+({biz:gBiz,life:gLife}[g])()}
+/* ---------- БЛОГ: вкладка ---------- */
+const RUB=[['ai','🤖','ИИ'],['story','📖','Истории'],['thought','💭','Мысли'],['money','💸','Деньги']],EFF={easy:['🟢','15 мин','e1'],mid:['🟡','час','e2'],hard:['🔴','день','e3']};
+const TOPIC_RUB={'Польза про ИИ':'ai','История о себе':'story','Мой день':'story','Мнение':'thought','Деньги и цифры':'money'};
+const rubOf=i=>i.rubric||TOPIC_RUB[i.topic]||'';
+const ideasLive=()=>(D.ideas||[]).filter(i=>!i.archived&&ist(i)!=='Вышел');
+const queue=()=>ideasLive().filter(i=>i.fav).sort((a,b)=>(a.prio||999)-(b.prio||999));
+const effTag=i=>i.effort?`<span class="e ${EFF[i.effort][2]}">${EFF[i.effort][0]} ${EFF[i.effort][1]}</span>`:'';
+const durOf=i=>{const m=String(i.script||i.notes||'').match(/~?\s?(\d{2,3})(?:\s*[–-]\s*\d+)?\s*с(?:ек)?(?![а-яё])/i);return m?m[1]+' с':''};
+const SICO={Идея:'💡',Пишу:'📝',Готов:'✅',Снимаю:'🎥',Снято:'🎞',Монтаж:'✂️'};
+const heart=(i,cls)=>`<button class="hrt ${i.fav?'on':''} ${cls||''}" data-act="fav" data-id="${i.id}" aria-label="Хочу снять">${i.fav?'♥':'♡'}</button>`;
+function ideaRow(i){const s=ist(i),f=simOf(i)[0];return `<div class="icard"><button class="ico" data-act="idea" data-id="${i.id}">${SICO[s]||'💡'}</button><button class="t" data-act="idea" data-id="${i.id}"><b>${esc(i.title)}</b><small>${effTag(i)}${durOf(i)?'<span>'+durOf(i)+'</span>':''}<span>${s}</span>${f&&f.x?`<span>🔥 похожий ×${f.x}</span>`:''}</small></button>${heart(i)}</div>`}
+function vBlog(){const L=ideasLive(),Q=queue(),b=boss(),c=BC[b.c];
+  let o=`<div class="ttl bt"><span>Блог</span><button class="lk" data-act="go" data-v="blogAdmin">⚙ Админка</button></div>`;
+  o+=`<button class="bmini" data-act="bossOpen"><span>👹</span><span class="bar"><i style="width:${Math.min(100,b.last/BOSS[0]*100)}%;background:${c[2]}"></i></span><span>${b.last.toLocaleString('ru')} / ${BOSS[0].toLocaleString('ru')} · ${c[0]}</span></button>${b.ld!==today()?`<button class="lk" data-act="igSet" style="display:block;margin:4px auto 0;font-size:12px">✏️ Вписать подписчиков за сегодня</button>`:''}`;
+  o+=lbl('❤️ Хочу снять · очередь',Q.length?'изменить ›':'',`data-act="go" data-v="blogAdmin"`);
+  o+=Q.length?`<div class="want">${Q.slice(0,8).map((i,n)=>`<button class="wc" data-act="idea" data-id="${i.id}"><span class="n">${n+1}</span>${effTag(i)}<b>${esc(i.title)}</b><small>${(RUB.find(r=>r[0]===rubOf(i))||['','',''])[1]} ${durOf(i)}</small></button>`).join('')}</div>`:'<p class="sub" style="margin:0 2px">Поставь ♡ на идеи, которые хочешь снять первыми — они встанут сюда по порядку</p>';
+  const tab=['ideas','hunt','map','hits'].includes(S.blogTab)?S.blogTab:'ideas';
+  o+=seg([['ideas','Идеи'],['hunt','Охота'],['map','Ниши'],['hits','Залёты']],tab,'blogTab');
+  if(tab==='ideas'){const r=S.rub||'',e=S.eff||'';
+    o+=`<div class="fchips">${[['','Все '+L.length]].concat(RUB.map(x=>[x[0],x[1]+' '+x[2]+' '+L.filter(i=>rubOf(i)===x[0]).length])).map(x=>`<button class="${r===x[0]?'on':''}" data-act="rub" data-v="${x[0]}">${x[1]}</button>`).join('')}</div>`;
+    o+=`<div class="fchips">${[['','Любая']].concat(Object.keys(EFF).map(k=>[k,EFF[k][0]+' '+(k==='easy'?'сниму за 15 мин':EFF[k][1])])).map(x=>`<button class="${e===x[0]?'on':''}" data-act="eff" data-v="${x[0]}">${x[1]}</button>`).join('')}</div>`;
+    const F=L.filter(i=>(!r||rubOf(i)===r)&&(!e||i.effort===e)).sort((a,b)=>(b.fav-a.fav)||((a.prio||999)-(b.prio||999))||(IDEA_FLOW.indexOf(ist(b))-IDEA_FLOW.indexOf(ist(a))));
+    o+=`<button class="btn g" data-act="ideaNew" style="margin-top:10px">＋ Новая идея</button>`+(F.map(ideaRow).join('')||'<p class="empty">Под фильтр ничего нет</p>');
+    o+=vQuestList(QSPH.blog,'Задачи блога')}
+  if(tab==='hunt')o+=vHunt();if(tab==='map')o+=vMap();
+  if(tab==='hits')o+=vHits();
+  return o}
+function vHits(){let o='';
+const med=reelMed();o+=(D.reels||[]).slice(0,20).map(r=>{const x=med?r.views/med:0;return `<button class="vd" data-act="reelOpen" data-id="${r.id}"><div class="th">${x>=2?'🔥':'🎬'}</div><div class="t"><b>${esc(r.title||'Ролик')}</b><small>${fmtN(r.views||0)} просм.${r.saves?' · '+fmtN(r.saves)+' сохр.':''}${r.day?' · '+short(r.day):''}</small></div>${x>=2?`<span class="xx">×${x.toFixed(x<10?1:0)}</span>`:''}<i class="chev">›</i></button>`}).join('')
+  return o}
+function simOf(i){const out=[],seen=new Set(),add=x=>{if(x&&!seen.has(x.k)){seen.add(x.k);out.push(x)}},r=rubOf(i);
+  const f0=(D.finds||[]).find(f=>f.id===i.find_id||(safeUrl(i.ref)&&safeUrl(f.link)===safeUrl(i.ref)));
+  if(f0)add({k:f0.id,t:f0.title,x:Math.round(f0.x_norm||0),v:f0.views,src:'оригинал',act:'findOpen',id:f0.id});
+  else{const m=String(i.script||i.notes||'').match(/×\s?([\d.,]+)/);if(safeUrl(i.ref))add({k:'ref',t:'Референс',x:m?Math.round(parseFloat(m[1].replace(',','.'))):0,src:'оригинал',url:safeUrl(i.ref)})}
+  (D.finds||[]).filter(f=>f.id!==(f0&&f0.id)&&TOPIC_RUB[f.topic]===r).sort((a,b)=>(b.x_norm||0)-(a.x_norm||0)).slice(0,2).forEach(f=>add({k:f.id,t:f.title,x:Math.round(f.x_norm||0),v:f.views,src:f.platform||'находка',act:'findOpen',id:f.id}));
+  const med=reelMed(),my=(D.reels||[]).filter(x=>(x.niche&&x.niche===i.niche)||TOPIC_RUB[x.topic]===r).sort((a,b)=>b.views-a.views)[0];
+  if(my&&med&&my.views>=med*2)add({k:my.id,t:my.title,x:Math.round(my.views/med),v:my.views,src:'твой',act:'reelOpen',id:my.id});
+  return out.slice(0,3)}
+function vSim(i){const S2=simOf(i);return lbl('Похожие залёты','найти ещё ›',`data-act="simMore"`)+(S2.length?`<div class="sim">${S2.map(x=>{const inner=`<span class="th">${x.x?`<em>×${x.x}</em>`:''}</span><b>${esc(String(x.t||'').slice(0,46))}</b><small>${x.v?fmtN(x.v)+' · ':''}${esc(x.src)}</small>`;return x.url?`<a href="${esc(x.url)}" target="_blank" rel="noopener">${inner}</a>`:`<button data-act="${x.act}" data-id="${x.id}">${inner}</button>`}).join('')}</div>`:'<p class="sub" style="margin:0 2px">Пока нет — нажми «найти ещё», ресерчер поищет в понедельник</p>')}
+
+/* ---------- БЛОГ: админка ---------- */
+function vBlogAdmin(){const m=S.bmode||'list',sel=S.sel||(S.sel=new Set());
+  let o=back('blog','Блог')+`<div class="ttl" style="font-size:22px">Банк идей</div>`+seg([['list','Списком'],['board','Доской'],['cal','Календарём']],m,'bmode');
+  if(m==='list'){const Q=queue(),A=S.arch;
+    if(!A){o+=lbl('❤️ Очередь — порядок съёмки',String(Q.length))+(Q.length?`<div class="adm">${Q.map((i,n)=>`<div class="ar"><span class="p">${n+1}</span><button class="t" data-act="idea" data-id="${i.id}">${esc(i.title)}</button>${effTag(i)}<button class="mv" data-act="qMv" data-id="${i.id}" data-d="-1" ${n?'':'disabled'}>↑</button><button class="mv" data-act="qMv" data-id="${i.id}" data-d="1" ${n<Q.length-1?'':'disabled'}>↓</button>${heart(i,'sm')}</div>`).join('')}</div>`:'<p class="sub" style="margin:0 2px">Пусто — отметь ♡ ниже</p>')}
+    const R=A?(D.ideas||[]).filter(i=>i.archived):ideasLive().filter(i=>!i.fav),arc=(D.ideas||[]).filter(i=>i.archived).length;
+    o+=lbl(A?'Архив':'Остальные · '+R.length,A?'‹ к банку':(arc?'архив '+arc+' ›':''),`data-act="arch"`);
+    o+=`<div class="adm">${R.map(i=>`<div class="ar ${sel.has(i.id)?'sel':''}"><button class="ck" data-act="sel" data-id="${i.id}">${sel.has(i.id)?'☑':'☐'}</button><button class="t" data-act="idea" data-id="${i.id}">${esc(i.title)}</button>${effTag(i)}${A?`<button class="lk" data-act="unarch" data-id="${i.id}">Вернуть</button>`:heart(i,'sm')}</div>`).join('')||'<p class="empty">Пусто</p>'}</div>`;
+    if(sel.size)o+=`<div class="bulk"><b>${sel.size} ${plural(sel.size,'выбрана','выбрано','выбрано')}</b><span><button data-act="bulk" data-v="fav">❤️</button><button data-act="bulkPick" data-v="rubric">Рубрика</button><button data-act="bulkPick" data-v="effort">Лёгкость</button><button data-act="bulk" data-v="arch">В архив</button><button data-act="selClr">✕</button></span></div>`}
+  if(m==='board'){const st=IDEA_FLOW.slice(0,6);o+=`<div class="board">${st.map(s=>{const L=ideasLive().filter(i=>ist(i)===s);return `<div class="col"><div class="ch">${SICO[s]||''} ${s} <em>${L.length}</em></div>${L.map(i=>`<div class="bc">${heart(i,'sm')}<button class="t" data-act="idea" data-id="${i.id}">${esc(i.title)}</button><div class="bf">${effTag(i)}<span><button data-act="ideaMv" data-id="${i.id}" data-d="-1" ${IDEA_FLOW.indexOf(s)?'':'disabled'}>‹</button><button data-act="ideaMv" data-id="${i.id}" data-d="1">›</button></span></div></div>`).join('')}</div>`}).join('')}</div><p class="sub" style="margin:8px 2px">‹ › — сдвинуть этап. «›» на «Монтаж» → «Вышел».</p>`}
+  if(m==='cal'){const t=today(),P=ideasLive().filter(i=>i.shoot_day);
+    o+=`<div class="adm">${Array.from({length:14},(_,k)=>addDays(t,k)).map(d=>{const L=P.filter(i=>i.shoot_day===d),wd=['вс','пн','вт','ср','чт','пт','сб'][new Date(d+'T12:00').getDay()];return `<div class="cd ${wd==='сб'||wd==='вс'?'we':''}"><span class="dd"><b>${short(d)}</b>${wd}</span><span class="dl">${L.map(i=>`<button data-act="idea" data-id="${i.id}">${EFF[i.effort]?EFF[i.effort][0]:'🎬'} ${esc(i.title)}</button>`).join('')||'<em>—</em>'}</span></div>`}).join('')}</div>`;
+    const U=queue().filter(i=>!i.shoot_day);if(U.length)o+=lbl('❤️ Без даты','')+`<div class="adm">${U.map(i=>`<div class="ar"><button class="t" data-act="idea" data-id="${i.id}">${esc(i.title)}</button>${effTag(i)}<button class="lk" data-act="shootDay" data-id="${i.id}">📅 Дата</button></div>`).join('')}</div>`;
+    const late=P.filter(i=>i.shoot_day<t);if(late.length)o+=lbl('Просрочено','')+`<div class="adm">${late.map(i=>`<div class="ar"><button class="t" data-act="idea" data-id="${i.id}">${esc(i.title)}</button><span class="red">${short(i.shoot_day)}</span><button class="lk" data-act="shootDay" data-id="${i.id}">📅</button></div>`).join('')}</div>`}
   return o}
 const fmtN=n=>n>=1e6?(n/1e6).toFixed(1).replace('.0','')+'M':n>=1e3?Math.round(n/1e3)+'K':String(n);
 /* ---------- ИДЕЯ: разбор сценария по блокам ---------- */
@@ -314,11 +363,19 @@ function ideaWhy(i,P){const W=[];P.meta.filter(m=>/^(отсылк|бол|поч�
   const f=i.ref&&(D.finds||[]).find(x=>safeUrl(x.link)&&safeUrl(x.link)===safeUrl(i.ref));if(f)W.push(`Похожий ролик у ${esc(f.author||'автора')} залетел ×${Math.round(f.x_norm||0)}${f.why?': '+esc(f.why):''}`);
   const R=(D.reels||[]).filter(r=>r.views),med=R.length?R.map(r=>+r.views).sort((a,b)=>a-b)[Math.floor(R.length/2)]:0,r=i.topic&&R.filter(x=>x.topic===i.topic&&x.views>=med*2).sort((a,b)=>b.views-a.views)[0];
   if(r)W.push(`Тема «${esc(i.topic)}» у тебя уже залетала: «${esc(r.title||'ролик')}» — ${fmtN(r.views)} (×${Math.round(r.views/Math.max(1,med))})`);return W}
-function vIdea(){const i=(D.ideas||[]).find(x=>x.id===S.iid);if(!i)return back('goals','Блог');const s=ist(i),k=IDEA_FLOW.indexOf(s);
+function vIdea(){const i=(D.ideas||[]).find(x=>x.id===S.iid);if(!i)return back('blog','Блог');const s=ist(i),k=IDEA_FLOW.indexOf(s);
   if(S.iedit)return vIdeaEdit(i);
   const P=parseScript(i.script||i.notes||''),nb=P.acts.reduce((a,x)=>a+x.beats.length,0),dur=P.meta.find(m=>/^~?\d+\s*(с|сек)/i.test(m)),cta=P.meta.find(m=>/^CTA/i.test(m));
-  let o=back('goals','Блог')+`<div class="ttl" style="font-size:22px;line-height:1.25">${esc(i.title)}</div><div class="ich">${dur?`<span class="b">${esc(dur)}</span>`:''}${i.topic?`<span class="a">${esc(i.topic)}</span>`:''}${P.acts.length>1?`<span>${P.acts.length} ${plural(P.acts.length,'акт','акта','актов')}</span>`:''}${cta?`<span class="z">${esc(cta.slice(0,30))}</span>`:''}<span>${esc(i.source||'своя')}</span></div>`+nicheChips('idea',i);
+  const qn=queue().findIndex(x=>x.id===i.id),rb=RUB.find(r=>r[0]===rubOf(i));
+  let o=`<div class="ihead">${back('blog','Блог')}${heart(i,'big')}</div><div class="itags">${rb?`<button class="tag" data-act="rubPick" data-id="${i.id}">${rb[1]} ${rb[2]}</button>`:`<button class="tag" data-act="rubPick" data-id="${i.id}">+ рубрика</button>`}<button class="tag ${i.effort?EFF[i.effort][2]:''}" data-act="effPick" data-id="${i.id}">${i.effort?EFF[i.effort][0]+' '+EFF[i.effort][1]:'+ лёгкость'}</button>${durOf(i)?`<span class="tag">${durOf(i)}</span>`:''}${qn>=0?`<span class="tag">№${qn+1} в очереди</span>`:''}<button class="tag" data-act="shootDay" data-id="${i.id}">📅 ${i.shoot_day?short(i.shoot_day):'день съёмки'}</button></div>`;
+  o+=`<div class="ihook">${i.hook?'«'+esc(String(i.hook).replace(/^«|»$/g,''))+'»':esc(i.title)}</div>${i.hook?`<div class="sub" style="margin:0 2px 6px">${esc(i.title)}</div>`:''}`;
   o+=`<div class="steps">${IDEA_FLOW.map((x,j)=>`<button class="${j<k?'ok':j===k?'cur':''}" data-act="ideaSt" data-s="${x}"><i></i>${x}</button>`).join('')}</div>`;
+  o+=`<div class="two" style="margin-top:10px">${nb?`<button class="btn pk" data-act="shootGo">▶ Снимать</button>`:`<button class="btn pk" data-act="ai" data-a="Сценарист" data-t="Сценарий: ${esc(i.title)}" data-ref="${i.id}">✨ Написать сценарий</button>`}<button class="btn g" data-act="ifull">${S.ifull?'▴ Свернуть':'📜 Сценарий'}</button></div>`;
+  o+=lbl('Как снять',i.how?'изменить':'+ добавить',`data-act="howEdit"`)+`<div class="how">${i.how?esc(i.how).replace(/\n/g,'<br>'):(P.extra.length?P.extra.map(e=>`<b>${esc(e[0])}</b> ${esc(e[1])}`).join('<br>'):'<span class="sub">Где снимать, что в кадре, сколько времени</span>')}</div>`;
+  o+=vSim(i);
+  if(!S.ifull)return o+`<div class="ilinks">${safeUrl(i.ref)?`<a class="lk" href="${esc(safeUrl(i.ref))}" target="_blank" rel="noopener">▶ Референс</a>`:''}<button class="lk" data-act="iEdit">✏️ Редактировать</button><button class="lk" data-act="archOne" data-id="${i.id}">🗄 В архив</button></div>`;
+  o+=`<div class="ifull"><div class="ich">${dur?`<span class="b">${esc(dur)}</span>`:''}${i.topic?`<span class="a">${esc(i.topic)}</span>`:''}${P.acts.length>1?`<span>${P.acts.length} ${plural(P.acts.length,'акт','акта','актов')}</span>`:''}${cta?`<span class="z">${esc(cta.slice(0,30))}</span>`:''}<span>${esc(i.source||'своя')}</span></div>`+nicheChips('idea',i);
+  if(false)o+=`<div class="ich">${dur?`<span class="b">${esc(dur)}</span>`:''}${i.topic?`<span class="a">${esc(i.topic)}</span>`:''}${P.acts.length>1?`<span>${P.acts.length} ${plural(P.acts.length,'акт','акта','актов')}</span>`:''}${cta?`<span class="z">${esc(cta.slice(0,30))}</span>`:''}`;
   o+=`<section class="isec"><div class="ih"><i>💡</i>МЫСЛЬ<button class="lk" data-act="coreEdit">${i.core?'изменить':'+ добавить'}</button></div>${i.core?`<div class="icore">${esc(i.core)}</div>`:'<p class="sub" style="margin:6px 0 0">Одна-две строки: что зритель должен понять или почувствовать</p>'}</section>`;
   const h=i.hook_code&&(S.hooks||[]).find(x=>x.code===i.hook_code);
   o+=`<section class="ihk"><small>ХУК · 0–3 сек${i.hook_code?' · '+esc(i.hook_code):''}</small>${i.hook?`<q>${esc(i.hook)}</q>`:'<p class="sub" style="margin:6px 0 0">Хука нет — возьми из банка или попроси варианты</p>'}<div class="row2"><button data-act="hooks">🎲 Из банка 300</button><button data-act="ai" data-a="Сценарист" data-t="5 хуков: ${esc(i.title)}" data-ref="${i.id}">✨ 5 вариантов</button>${h&&safeUrl(h.example)?`<a href="${esc(safeUrl(h.example))}" target="_blank" rel="noopener">▶ Пример</a>`:''}</div></section>`;
@@ -329,7 +386,7 @@ function vIdea(){const i=(D.ideas||[]).find(x=>x.id===S.iid);if(!i)return back('
   const W=ideaWhy(i,P);o+=`<section class="isec"><div class="ih"><i>🔥</i>ПОЧЕМУ ЗАЛЕТИТ</div>${W.length?`<ul class="iwhy">${W.map(w=>`<li>${w}</li>`).join('')}</ul>`:`<p class="sub" style="margin:6px 0 4px">Пока не понятно</p><button class="lk" data-act="ai" data-a="Сценарист" data-t="Почему залетит: ${esc(i.title)}" data-ref="${i.id}">Спросить Claude →</button>`}</section>`;
   if(P.extra.length)o+=`<section class="isec"><div class="ih"><i>🎥</i>КАК СНЯТЬ</div><div class="ishoot">${P.extra.map(e=>`<b>${esc(e[0])}</b><span>${esc(e[1])}</span>`).join('')}</div></section>`;
   o+=`<div class="two" style="margin-top:12px">${nb?`<button class="btn pk" data-act="shootGo">🎥 Режим съёмки</button>`:''}<button class="btn ${nb?'g':''}" data-act="ai" data-a="Сценарист" data-t="Доработать сценарий: ${esc(i.title)}" data-ref="${i.id}">✨ Доработать с Claude</button></div>`;
-  o+=`<div class="ilinks"><button class="lk" data-act="iEdit">✏️ Редактировать целиком</button><button class="lk" data-act="ai" data-a="Монтажёр" data-t="Шотлист: ${esc(i.title)}" data-ref="${i.id}">🎬 Шотлист</button>${safeUrl(i.ref)?`<a class="lk" href="${esc(safeUrl(i.ref))}" target="_blank" rel="noopener">▶ Референс</a>`:''}</div>`;return o}
+  o+=`<div class="ilinks"><button class="lk" data-act="iEdit">✏️ Редактировать целиком</button><button class="lk" data-act="ai" data-a="Монтажёр" data-t="Шотлист: ${esc(i.title)}" data-ref="${i.id}">🎬 Шотлист</button>${safeUrl(i.ref)?`<a class="lk" href="${esc(safeUrl(i.ref))}" target="_blank" rel="noopener">▶ Референс</a>`:''}<button class="lk" data-act="archOne" data-id="${i.id}">🗄 В архив</button></div></div>`;return o}
 function vIdeaEdit(i){const h=i.hook_code&&(S.hooks||[]).find(x=>x.code===i.hook_code);
   let o=`<button class="back" data-act="iEditDone">‹ Готово</button><input class="ttl inp2" id="iTitle" value="${esc(i.title)}">`;
   o+=`<section class="hk"><small>ХУК${i.hook_code?' · '+esc(i.hook_code):''}${h?' · '+esc(h.category):''}</small><textarea class="hkt" id="iHook" rows="2" placeholder="Первая фраза — 2 секунды, чтобы не пролистали">${esc(i.hook||'')}</textarea></section>`;
@@ -367,6 +424,7 @@ function gLife(){const t=today(),G=(D.quests||[]).filter(q=>q.sphere==='Личн
 /* ---------- Я ---------- */
 function vMe(){const H=hero(),a=weekStats(0),b=weekStats(1),sk=streak(),frz=Math.floor(sk/7)-(D.days||[]).filter(d=>d.freeze_used).length;
   let o=`<section class="me"><div class="lv">${H.name} · Ур. ${H.lvl}<small>${H.xp} XP · ещё ${250-H.in} до «${H.next}»</small></div><div class="xp"><i style="width:${H.in/250*100}%"></i></div><img src="char/p_${S.win&&Date.now()-S.win<8000?'yay':'stand'}.png" alt=""></section>`;
+  o+=`<div class="two" style="margin-top:12px"><button class="btn g" data-act="goTo" data-v="biz">💸 Бизнес</button><button class="btn g" data-act="goTo" data-v="life">🌿 Личное</button></div>`;
   o+=lbl('Эта неделя vs прошлая',a.xp>=b.xp?'ты впереди 🎉':'догоняй себя')+`<div class="vs"><div class="${a.xp>=b.xp?'win':''}"><b>${a.xp}</b><small>XP эта</small></div><em>vs</em><div><b>${b.xp}</b><small>XP прошлая</small></div></div>`;
   const row=(n,x,y,f)=>`<div class="vr"><span>${n}</span><span class="${x>y?'u':x<y?'d':''}">${f(x)} vs ${f(y)} ${x>y?'↑':x<y?'↓':''}</span></div>`;
   o+=`<section class="card">${row('Закрытые дни',a.closed,b.closed,v=>v)}${row('Фокус',a.focus,b.focus,v=>Math.round(v/60)+' ч')}${row('Вышло роликов',a.vids,b.vids,v=>v)}</section>`;
@@ -412,6 +470,7 @@ function renderSheet(){const s=S.sheet;if(!s)return;let h='<div class="grab"></d
     if(f.why)h+=`<section class="isec"><div class="ih"><i>🔥</i>ПОЧЕМУ ЗАЛЕТЕЛ</div><div class="iwhy">${esc(f.why)}</div></section>`;
     if(f.adapt)h+=`<section class="isec"><div class="ih"><i>🎯</i>ТВОЯ ВЕРСИЯ</div><div class="iwhy">${esc(f.adapt)}</div></section>`;
     h+=`<button class="btn pk" data-act="findScript" data-id="${f.id}">🎬 Снять свою версию</button><div class="${safeUrl(f.link)?'two':''}">${safeUrl(f.link)?`<a class="btn g" href="${esc(safeUrl(f.link))}" target="_blank" rel="noopener">▶ Оригинал</a>`:''}<button class="btn g" data-act="findDrop" data-id="${f.id}">✕ Не моё</button></div><button class="lk" data-act="findBank" data-id="${f.id}" style="display:block;margin:10px auto 0">💡 Просто в банк идей</button>`}
+  else if(s.type==='pick'){const L=s.k==='rubric'?RUB.map(r=>[r[0],r[1]+' '+r[2]]):Object.keys(EFF).map(k=>[k,EFF[k][0]+' '+{easy:'15 мин — одна точка, в камеру',mid:'час — пара сцен, перебивки',hard:'съёмочный день — люди, локации'}[k]]);h+=`<h2 class="tt">${s.k==='rubric'?'Рубрика':'Лёгкость съёмки'}${s.bulk?' · '+(S.sel?S.sel.size:0):''}</h2><div class="pick">${L.map(x=>`<button data-act="pickSet" data-v="${x[0]}">${x[1]}</button>`).join('')}${s.bulk?'':`<button data-act="pickSet" data-v="">— убрать</button>`}</div>`}
   else if(s.type==='boss')h+=vBossSheet();
   else if(s.type==='niche')h+=vNicheSheet(s.k);
   else if(s.type==='reel'){const r=(D.reels||[]).find(y=>y.id===s.id);if(!r)return closeSheet();const med=reelMed(),x=med?r.views/med:0;
@@ -432,8 +491,8 @@ function renderSheet(){const s=S.sheet;if(!s)return;let h='<div class="grab"></d
   $('#sheet').innerHTML=h}
 
 /* ---------- рендер ---------- */
-const VIEWS={today:vToday,close:vClose,meet:vMeet,work:vWork,epic:()=>desk()?vWork():vEpic(),goals:vGoals,idea:vIdea,me:()=>vMe()+vQuotes()};
-const TAB={today:'today',close:'today',meet:'today',work:'work',epic:'work',goals:'goals',idea:'goals',me:'me'};
+const VIEWS={today:vToday,close:vClose,meet:vMeet,work:vWork,epic:()=>desk()?vWork():vEpic(),goals:vGoals,blog:vBlog,blogAdmin:vBlogAdmin,idea:vIdea,me:()=>vMe()+vQuotes()};
+const TAB={today:'today',close:'today',meet:'today',work:'work',epic:'work',goals:'me',blog:'blog',blogAdmin:'blog',idea:'blog',me:'me'};
 function render(){document.body.classList.toggle('dark',night());$('#view').dataset.v=S.view;
   if(!S.auth||S.needPass){$('#view').innerHTML=vLogin();$('#nav').hidden=true;return}$('#nav').hidden=false;
   const keep={};document.querySelectorAll('#view textarea,#view input').forEach(e=>{if(e.id&&e!==document.activeElement)keep[e.id]=e.value});const af=document.activeElement&&document.activeElement.id;
@@ -443,7 +502,7 @@ function render(){document.body.classList.toggle('dark',night());$('#view').data
   document.querySelectorAll('#nav [data-v]').forEach(a=>a.classList.toggle('on',a.dataset.v===TAB[S.view]));
   sideMe();if(S.sheet)renderSheet()}
 function sideMe(){const el=$('#sme');if(!el||!desk()||!D.tasks)return;const H=hero();el.innerHTML=`<button class="smh" data-act="nav" data-v="me">${av(mood()[0])}<span><b>Ерназар</b><small>Ур. ${H.lvl} · ${H.name} · 🔥 ${streak()}</small></span></button><div class="xp"><i style="width:${H.in/250*100}%"></i></div><div class="xpn">ещё ${250-H.in} XP до «${esc(H.next)}»</div>`;const st=$('#sday');if(st){const [a,b]=xpT();st.innerHTML=`Сегодня<b>+${a} XP</b><span class="${a>=b?'u':'d'}">${a>=b?'↑ больше':'↓ меньше'}, чем вчера (${b})</span>`}}
-function go(v){S.view=v;history.replaceState(null,'','#'+v);render();window.scrollTo(0,0)}
+function go(v){if(v==='goals'&&(!S.goals||S.goals==='blog'))v='blog';if(v!=='idea')S.ifull=false;S.view=v;history.replaceState(null,'','#'+v);render();window.scrollTo(0,0)}
 function celebrate(big){S.win=Date.now();const C2=['#6C5CE7','#C0569A','#3E9A63','#C2852F'];for(let i=0;i<(big?60:18);i++){const d=document.createElement('i');d.className='conf';d.style.left=(big?50:75)+'%';d.style.top=(big?35:20)+'%';d.style.background=C2[i%4];d.style.setProperty('--dx',(Math.random()*320-160)+'px');d.style.setProperty('--dy',(Math.random()*320+40)+'px');document.body.appendChild(d);setTimeout(()=>d.remove(),1500)}try{navigator.vibrate&&navigator.vibrate(big?[30,40,60]:20)}catch(e){}}
 function levelCheck(){const l=hero().lvl,was=LS.get('lvl3',l);LS.set('lvl3',l);if(l>was){celebrate(true);const o=document.createElement('div');o.className='lvlup';o.innerHTML=`<div><img src="char/p_yay.png" alt=""><b>Новый уровень: ${LVN[Math.min(l-1,9)]}</b><small>Ур. ${l} · загляни в «Я» за наградой</small></div>`;o.onclick=()=>o.remove();document.body.appendChild(o);setTimeout(()=>o.remove(),4500)}
   const q=quests(),k='chest_'+today();if(q.every(x=>x.done)&&!LS.get(k,false)){LS.set(k,true);celebrate(true);toast('🎁 Все 3 задания! Сундук: +50 монет к серии')}}
